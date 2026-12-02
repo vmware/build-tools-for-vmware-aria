@@ -33,11 +33,5 @@
             <artifactId>common</artifactId>
             <version>${revision}</version>
         </dependency>
-		<dependency>
-			<groupId>com.vmware.pscoe.iac</groupId>
-			<artifactId>artifact-manager</artifactId>
-			<version>${revision}</version>
-			<scope>compile</scope>
-		</dependency>
     </dependencies>
 </project>

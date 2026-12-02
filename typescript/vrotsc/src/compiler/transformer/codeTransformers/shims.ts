@@ -19,9 +19,10 @@ import { getIdentifierTextOrNull } from "../helpers/node";
 import { transformSpreadAssignment } from "../codeTransformers//object";
 import { transformSpreadElement } from "../codeTransformers/array";
 import { createDeclarationPrologueStatements } from "./prologueStatements";
+import { isModernTarget } from "../../config";
 
 // Shims are used to replace the built-in objects with the VROES shims.
-// This is done to ensure that the built-in objects work as expected in the Aria Orchestrator environment.
+// This is done to ensure that the built-in objects work as expected in legacy Rhino environments.
 
 /**
 * Containst the names of the shims that are used to replace the built-in objects.
@@ -78,7 +79,7 @@ interface ShimReference {
 export function transformShims(sourceFile: ts.SourceFile, context: ScriptTransformationContext): ts.SourceFile {
 	const visitor = new NodeVisitor(visitNode, context);
 
-	return visitSourceFile(sourceFile);
+	return isModernTarget(context.target) ? sourceFile : visitSourceFile(sourceFile);
 
 	function visitNode(node: ts.Node): ts.VisitResult<ts.Node> {
 		switch (node.kind) {
@@ -249,6 +250,10 @@ export function transformShims(sourceFile: ts.SourceFile, context: ScriptTransfo
 * @returns - The transformed source file.
 */
 export function transformShimsBefore(sourceFile: ts.SourceFile, context: ScriptTransformationContext): ts.SourceFile {
+	if (isModernTarget(context.target)) {
+		return sourceFile;
+	}
+
 	const visitor = new NodeVisitor(visitNode, context);
 
 	return visitSourceFile(sourceFile);

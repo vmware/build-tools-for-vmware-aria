@@ -84,11 +84,12 @@ export interface FileTransformationContext {
 	diagnostics: DiagnosticCollection;
 	sourceFiles: ts.SourceFile[];
     vroIgnoreFile: string;
-	configIdsMap: {[key: string]: string};											// Holds ConfigElement Path -> Id mappings.
+	configIdsMap: {[key: string]: string};							// Holds ConfigElement Path -> Id mappings.
 	getFile(fileName: string): FileDescriptor | undefined;
 	readFile(fileName: string): string | undefined;
 	writeFile(fileName: string, data: string | Buffer): void;
 	getScriptProgram(): ts.Program;
+	target?: string;
 }
 
 export type TransformerFactory = (file: FileDescriptor, context: FileTransformationContext) => () => void;
@@ -108,6 +109,7 @@ export interface ScriptTransformationContext extends ts.TransformationContext {
 	typeChecker: ts.TypeChecker;
 	diagnostics: DiagnosticCollection;
 	globalIdentifiers: string[];
+	target?: string;
 }
 
 export interface Visitor {
@@ -128,6 +130,7 @@ export interface ProgramOptions {
 	workflowsNamespace?: string;
 	outputs?: ProgramOutputs;
     vroIgnoreFile?: string;
+	target?: string;
 }
 
 export interface ProgramOutputs {
