@@ -40,7 +40,7 @@ Policies created under `Default Policy` could fail to import because the exporte
 
 Policy ZIP archives are inspected during push. Matching parent-policy names are resolved against the target vROps server, and mismatched parent-policy IDs are rewritten in the XML before the archive is uploaded.
 
-#### Relevant Documentation:
+#### Relevant Documentation
 
 - [Issue 898](https://github.com/vmware/build-tools-for-vmware-aria/issues/898)
 

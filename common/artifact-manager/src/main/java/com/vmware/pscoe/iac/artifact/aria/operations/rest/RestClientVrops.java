@@ -233,6 +233,10 @@ public class RestClientVrops extends RestClient {
 	 */
 	private static final int DEFAULT_PAGE_SIZE = 10000;
 	/**
+	 * ZIP_BUFFER_SIZE.
+	 */
+	private static final int ZIP_BUFFER_SIZE = 1024;
+	/**
 	 * VROPS_KIND_ALL.
 	 */
 	private static final String VROPS_KIND_ALL = "ALL";
@@ -1779,7 +1783,7 @@ public class RestClientVrops extends RestClient {
 
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.APPLICATION_JSON);
-		HttpEntity<String> entity = new HttpEntity<>(definitionPayload, headers);
+	 HttpEntity<String> entity = new HttpEntity<>(definitionPayload, headers);
 		ResponseEntity<String> responseEntity = new ResponseEntity<>(HttpStatus.OK);
 		String definitionName = getDefinitionName(definition, definitionType);
 
@@ -2621,7 +2625,7 @@ public class RestClientVrops extends RestClient {
 				output.putNextEntry(outputEntry);
 
 				ByteArrayOutputStream content = new ByteArrayOutputStream();
-				byte[] buffer = new byte[1024];
+				byte[] buffer = new byte[ZIP_BUFFER_SIZE];
 				int read;
 				while ((read = input.read(buffer)) != -1) {
 					content.write(buffer, 0, read);
