@@ -2651,8 +2651,7 @@ public class RestClientVrops extends RestClient {
 		return normalizedZip;
 	}
 
-	private byte[] normalizePolicyXml(final byte[] xmlContent, final List<PolicyDTO.Policy> targetPolicies)
-			throws IOException {
+	private byte[] normalizePolicyXml(final byte[] xmlContent, final List<PolicyDTO.Policy> targetPolicies) {
 		try {
 			DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
 			factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -2660,8 +2659,7 @@ public class RestClientVrops extends RestClient {
 			factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
 			factory.setXIncludeAware(false);
 			factory.setExpandEntityReferences(false);
-			Document document = factory.newDocumentBuilder().parse(
-					new java.io.ByteArrayInputStream(xmlContent));
+			Document document = factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(xmlContent));
 
 			Map<String, String> sourceNameToId = new HashMap<>();
 			collectPolicyNameIdPairs(document.getDocumentElement(), sourceNameToId);
@@ -2738,17 +2736,23 @@ public class RestClientVrops extends RestClient {
 		NamedNodeMap attributes = element.getAttributes();
 		for (int i = 0; i < attributes.getLength(); i++) {
 			Node attribute = attributes.item(i);
-			String localName = attribute.getLocalName() != null ? attribute.getLocalName() : attribute.getNodeName();
-			String normalizedName = localName.toLowerCase().replace("-", "").replace("_", "");
-			if (normalizedName.contains("parent") && normalizedName.contains("id")) {
+			String attributeName = attribute.getLocalName() != null ? attribute.getLocalName() : attribute.getNodeName();
+			if (isParentPolicyIdName(attributeName)) {
 				addPolicyIdReplacement(attribute.getNodeValue(), sourceNameToId, targetPolicies, replacements);
 			}
 		}
 
-		String localName = element.getLocalName() != null ? element.getLocalName() : element.getTagName();
-		String normalizedName = localName.toLowerCase().replace("-", "").replace("_", "");
-		if (normalizedName.contains("parent") && normalizedName.contains("id")) {
+		String elementName = element.getLocalName() != null ? element.getLocalName() : element.getTagName();
+		if (isParentPolicyIdName(elementName)) {
 			addPolicyIdReplacement(element.getTextContent().trim(), sourceNameToId, targetPolicies, replacements);
+		}
+
+		if (isParentPolicyName(elementName)) {
+			String name = getDirectPolicyValue(element, "name", "policyname");
+			String id = getDirectPolicyValue(element, "id", "policyid");
+			if (!StringUtils.isEmpty(name) && !StringUtils.isEmpty(id)) {
+				addPolicyIdReplacementByName(name, id, targetPolicies, replacements);
+			}
 		}
 
 		NodeList children = element.getChildNodes();
@@ -2756,15 +2760,6 @@ public class RestClientVrops extends RestClient {
 			Node child = children.item(i);
 			if (child.getNodeType() == Node.ELEMENT_NODE) {
 				collectParentIdReplacements((Element) child, sourceNameToId, targetPolicies, replacements);
-			}
-		}
-
-		// Support archives that contain an explicit parent policy element with name and id.
-		if (normalizedName.contains("parent") && normalizedName.contains("policy")) {
-			String name = getDirectPolicyValue(element, "name", "policyname");
-			String id = getDirectPolicyValue(element, "id", "policyid");
-			if (!StringUtils.isEmpty(name) && !StringUtils.isEmpty(id)) {
-				addPolicyIdReplacementByName(name, id, targetPolicies, replacements);
 			}
 		}
 	}
@@ -2823,10 +2818,23 @@ public class RestClientVrops extends RestClient {
 		NamedNodeMap attributes = element.getAttributes();
 		for (int i = 0; i < attributes.getLength(); i++) {
 			Node attribute = attributes.item(i);
-			String replacement = replacements.get(attribute.getNodeValue());
-			if (replacement != null) {
-				attribute.setNodeValue(replacement);
+			String attributeName = attribute.getLocalName() != null ? attribute.getLocalName() : attribute.getNodeName();
+			if (isParentPolicyIdName(attributeName)) {
+				String replacement = replacements.get(attribute.getNodeValue());
+				if (replacement != null) {
+					attribute.setNodeValue(replacement);
+				}
 			}
+		}
+
+		String elementName = element.getLocalName() != null ? element.getLocalName() : element.getTagName();
+		if (isParentPolicyIdName(elementName)) {
+			String replacement = replacements.get(element.getTextContent().trim());
+			if (replacement != null) {
+				element.setTextContent(replacement);
+			}
+		} else if (isParentPolicyName(elementName)) {
+			replaceParentPolicyElementId(element, replacements);
 		}
 
 		NodeList children = element.getChildNodes();
@@ -2834,12 +2842,50 @@ public class RestClientVrops extends RestClient {
 			Node child = children.item(i);
 			if (child.getNodeType() == Node.ELEMENT_NODE) {
 				replacePolicyIds((Element) child, replacements);
-			} else if (child.getNodeType() == Node.TEXT_NODE) {
-				String replacement = replacements.get(child.getNodeValue().trim());
-				if (replacement != null) {
-					child.setNodeValue(replacement);
-				}
 			}
 		}
+	}
+
+	private void replaceParentPolicyElementId(final Element parentPolicyElement,
+			final Map<String, String> replacements) {
+		String name = getDirectPolicyValue(parentPolicyElement, "name", "policyname");
+		String sourceId = getDirectPolicyValue(parentPolicyElement, "id", "policyid");
+		if (StringUtils.isEmpty(name) || StringUtils.isEmpty(sourceId)) {
+			return;
+		}
+
+		String replacement = replacements.get(sourceId);
+		if (replacement == null) {
+			return;
+		}
+
+		NodeList children = parentPolicyElement.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node child = children.item(i);
+			if (child.getNodeType() != Node.ELEMENT_NODE) {
+				continue;
+			}
+			Element childElement = (Element) child;
+			String childName = childElement.getLocalName() != null ? childElement.getLocalName()
+					: childElement.getTagName();
+			if (normalizeXmlName(childName).equals("id") || normalizeXmlName(childName).endsWith("policyid")) {
+				childElement.setTextContent(replacement);
+				return;
+			}
+		}
+	}
+	
+	private boolean isParentPolicyIdName(final String xmlName) {
+		String normalizedName = normalizeXmlName(xmlName);
+		return normalizedName.contains("parent") && normalizedName.contains("id");
+	}
+
+	private boolean isParentPolicyName(final String xmlName) {
+		String normalizedName = normalizeXmlName(xmlName);
+		return normalizedName.contains("parent") && normalizedName.contains("policy");
+	}
+
+	private String normalizeXmlName(final String xmlName) {
+		return xmlName.toLowerCase().replace("-", "").replace("_", "");
 	}
 }
