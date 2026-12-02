@@ -39,7 +39,7 @@ Or in Maven:
 <vrotsc.target>rhino1.9</vrotsc.target>
 ```
 
-#### Relevant Documentation:
+#### Relevant Documentation
 
 - NONE
 
