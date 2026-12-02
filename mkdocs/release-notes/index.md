@@ -28,16 +28,21 @@
 
 ## Improvements
 
-[//]: # (### *Improvement Name* )
-[//]: # (Talk ONLY regarding the improvement)
-[//]: # (Optional But higlhy recommended)
-[//]: # (#### Previous Behavior)
-[//]: # (Explain how it used to behave, regarding to the change)
-[//]: # (Optional But higlhy recommended)
-[//]: # (#### New Behavior)
-[//]: # (Explain how it behaves now, regarding to the change)
-[//]: # (Optional But higlhy recommended Specify *NONE* if missing)
-[//]: # (#### Relevant Documentation:)
+### vROps policy parent IDs are normalized during push
+
+When a vROps policy package is pushed to a target environment, Build Tools now normalizes parent-policy IDs in the policy XML before import. Policies exported from a source environment may contain a `Default Policy` ID that differs from the target environment; the fix matches the parent policy by name and replaces the source ID with the target policy ID.
+
+#### Previous Behavior
+
+Policies created under `Default Policy` could fail to import because the exported XML referenced the source environment's parent-policy ID.
+
+#### New Behavior
+
+Policy ZIP archives are inspected during push. Matching parent-policy names are resolved against the target vROps server, and mismatched parent-policy IDs are rewritten in the XML before the archive is uploaded.
+
+#### Relevant Documentation:
+
+- [Issue 898](https://github.com/vmware/build-tools-for-vmware-aria/issues/898)
 
 ## Upgrade procedure
 
