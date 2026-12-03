@@ -15,6 +15,7 @@
 package com.vmware.pscoe.iac.artifact.aria.operations.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,6 +23,8 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -204,6 +207,26 @@ public class VropsPackageStoreTest {
 		assertEquals(importedPackages.size(), packages.size());
 		Mockito.verify(cliMock, Mockito.times(packages.size())).connect();
 		Mockito.verify(cliMock, Mockito.times(packages.size())).importFilesToVrops();
+	}
+
+	@Test
+	void testPolicyXmlDefaultPolicyIdReplaced() throws Exception {
+		PolicyDTO.Policy targetDefaultPolicy = new PolicyDTO.Policy();
+		targetDefaultPolicy.setName("Default Policy");
+		targetDefaultPolicy.setId("100");
+
+		String xml = "<policies><policy><name>Default Policy</name><id>99</id></policy>"
+				+ "<policy><name>Child Policy</name><parentId>99</parentId></policy></policies>";
+
+		RestClientVrops restClient = Mockito.mock(RestClientVrops.class);
+		Method method = RestClientVrops.class.getDeclaredMethod("normalizePolicyXml", byte[].class, List.class);
+		method.setAccessible(true);
+		byte[] normalized = (byte[]) method.invoke(restClient,
+				xml.getBytes(StandardCharsets.UTF_8), Arrays.asList(targetDefaultPolicy));
+
+		String normalizedXml = new String(normalized, StandardCharsets.UTF_8);
+		assertTrue(normalizedXml.contains("<parentId>100</parentId>"));
+		assertFalse(normalizedXml.contains("<parentId>99</parentId>"));
 	}
 
 	private static VropsPackageDescriptor getVropsPackageDescriptorMock(String viewName, String policyName) {
