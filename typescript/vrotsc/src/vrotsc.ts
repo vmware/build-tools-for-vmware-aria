@@ -27,6 +27,7 @@ interface ParsedArgs {
 	help?: boolean;
 	version?: boolean;
 	emitHeader?: boolean;
+	target?: string;
 	project?: string;
 	files?: string;
 	output?: string;
@@ -55,7 +56,7 @@ interface ParsedArgs {
 export function execute() {
 	const commandLine = <ParsedArgs>minimist(system.args, {
 		boolean: ["help", "version", "emitHeader"],
-		string: ["files", "output", "actionsOut", "workflowsOut", "policiesOut", "configsOut", "resourcesOut", "testsOut",
+		string: ["target", "files", "output", "actionsOut", "workflowsOut", "policiesOut", "configsOut", "resourcesOut", "testsOut",
             "testHelpersOut", "typesOut", "mapsOut", "actionsNamespace", "workflowsNamespace", "project", "vroIgnoreFile"],
 		alias: {
 			"h": "help",
@@ -80,6 +81,7 @@ export function execute() {
 	const outDir = commandLine.output || "";
 	const programOptions: ProgramOptions = {
 		rootDir: rootDir,
+		target: cleanQuotedArg(commandLine.target),
 		emitHeader: commandLine.emitHeader,
         project: cleanQuotedArg(commandLine.project),
         actionsNamespace: cleanQuotedArg(commandLine.actionsNamespace),

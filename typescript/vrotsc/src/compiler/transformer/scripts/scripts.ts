@@ -54,6 +54,7 @@ export function transformSourceFile(
 		diagnostics: context.diagnostics,
 		file: file as ScriptFileDescriptor,
 		globalIdentifiers: [],
+		target: context.target,
 	};
 	contextExt.file.hierarchyFacts = HierarchyFacts.None;
 	const beforeTransformers = transformers.before || [];

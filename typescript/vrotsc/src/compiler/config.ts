@@ -19,23 +19,34 @@ import { system } from "../system/system";
  * Function to create compiler options for TypeScript.
  * @param {string} rootDir - The root directory of the project.
  * @param {string} [projectPath] - The path to the tsconfig.json file.
+ * @param {string} [target] - The target ECMAScript version.
  * @returns {ts.CompilerOptions} - The compiler options for TypeScript.
  */
-export function createCompilerOptions(rootDir: string, projectPath?: string): ts.CompilerOptions {
+export function createCompilerOptions(rootDir: string, projectPath?: string, target?: string): ts.CompilerOptions {
 	if (projectPath) {
 		const tsconfigText = system.readFile(projectPath).toString();
 		const parsed = ts.parseConfigFileTextToJson(projectPath, tsconfigText);
 		const parseHost = createParseConfigHost();
 		const basePath = system.dirname(system.resolvePath(projectPath));
 		const parsedCommandLine = ts.parseJsonConfigFileContent(parsed.config, parseHost, basePath);
-		return parsedCommandLine.options;
+		const options = parsedCommandLine.options;
+		if (target) {
+			options.target = getScriptTarget(target);
+		}
+		return options;
 	}
 	else {
+		const modern = isModernTarget(target);
 		return {
 			module: ts.ModuleKind.ESNext,
 			moduleResolution: ts.ModuleResolutionKind.NodeJs,
-			target: ts.ScriptTarget.ES5,
-			lib: [
+			target: getScriptTarget(target),
+			lib: modern ? [
+				"lib.es2015.d.ts",
+				"lib.es2016.d.ts",
+				"lib.es2017.d.ts",
+				"lib.es2018.d.ts"
+			] : [
 				"lib.es5.d.ts",
 				"lib.es2015.core.d.ts",
 				"lib.es2015.collection.d.ts",
@@ -59,7 +70,6 @@ export function createCompilerOptions(rootDir: string, projectPath?: string): ts
 			declaration: true,
 			sourceMap: true,
 			declarationMap: false,
-            // verbatimModuleSyntax: true,
             ignoreDeprecations: "5.0"
 		};
 	}
@@ -92,4 +102,60 @@ function createParseConfigHost(): ts.ParseConfigHost {
 			return system.getFiles(path, false);
 		}
 	};
+}
+
+/**
+ * Check if the target is a modern ECMAScript version.
+ * @param {string} [target] - The target ECMAScript version.
+ * @returns {boolean} - True if the target is modern, false otherwise.
+ */
+export function isModernTarget(target?: string): boolean {
+	const normalized = (target || "").trim().toLowerCase();
+	return normalized === "rhino1.8"
+		|| normalized === "rhino1.9"
+		|| normalized === "es2015"
+		|| normalized === "es2016"
+		|| normalized === "es2017"
+		|| normalized === "es2018"
+		|| normalized === "es2019"
+		|| normalized === "es2020"
+		|| normalized === "es2021"
+		|| normalized === "es2022"
+		|| normalized === "es2023"
+		|| normalized === "esnext";
+}
+
+/**
+ * Get the TypeScript ScriptTarget enum value for a given target string.
+ * @param {string} [target] - The target ECMAScript version.
+ * @returns {ts.ScriptTarget} - The corresponding ScriptTarget value.
+ */
+export function getScriptTarget(target?: string): ts.ScriptTarget {
+	const normalized = (target || "").trim().toLowerCase();
+	switch (normalized) {
+		case "es2015":
+		case "rhino1.8":
+			return ts.ScriptTarget.ES2015;
+		case "es2016":
+			return ts.ScriptTarget.ES2016;
+		case "es2017":
+			return ts.ScriptTarget.ES2017;
+		case "es2018":
+			return ts.ScriptTarget.ES2018;
+		case "es2019":
+			return ts.ScriptTarget.ES2019;
+		case "es2020":
+			return ts.ScriptTarget.ES2020;
+		case "es2021":
+			return ts.ScriptTarget.ES2021;
+		case "es2022":
+			return ts.ScriptTarget.ES2022;
+		case "es2023":
+			return ts.ScriptTarget.ES2023;
+		case "esnext":
+		case "rhino1.9":
+			return ts.ScriptTarget.ESNext;
+		default:
+			return ts.ScriptTarget.ES5;
+	}
 }

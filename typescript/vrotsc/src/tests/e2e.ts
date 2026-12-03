@@ -105,6 +105,10 @@ async function runSpec(caseName: string): Promise<boolean> {
 	async function compile(): Promise<boolean> {
 		let caseOutDir = path.join(outDir, caseName);
 		await fs.emptyDir(caseOutDir);
+		const targetFile = path.join(casesDir, caseName, "target.txt");
+		const target = fs.existsSync(targetFile)
+			? fs.readFileSync(targetFile).toString().trim()
+			: undefined;
 		const cmdArgs = [
 			toPathArg(currDir, "lib", "vrotsc.js"),
 			caseName,
@@ -121,6 +125,9 @@ async function runSpec(caseName: string): Promise<boolean> {
 			"--mapsOut", toPathArg(caseOutDir, "maps"),
             "--vroIgnoreFile", "vroignore2e"
 		];
+		if (target) {
+			cmdArgs.push("--target", target);
+		}
 
 		if (childProcLogs) {
 			output.push(`Project compilation command: 'node ${ansiColors.cyan(cmdArgs.join(" "))}'`);
