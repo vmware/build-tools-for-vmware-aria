@@ -15,7 +15,6 @@ function toPathArg(...args: string[]) {
 
 const ROLLUP_IGNORE = [
     "iconv-lite",
-    "jasmine",
 ];
 
 gulp.task("compile", async done => {
