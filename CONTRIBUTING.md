@@ -64,7 +64,7 @@ git clone https://github.com/vmware/build-tools-for-vmware-aria.git
      - Example: If you have modified a `PullMojo.java` class, you can run the `mvn clean install` command from the `/maven/plugins/` directory.
      - If for some reason you have to re-build the whole project run the following two commands in order from the Build Tools for Aria root folder:
        - `mvn clean install -D modules.plugins # -DskipTests, if you're in a hurry`
-       - `mvn clean install -D modules.tools # -DskipTests, if you're in a hurry`
+       - `mvn clean install -D modules.tools # execute SKIP_NPM_TESTS=true mvn clean install -Dmodules.tools -DskipTests, if you're in a hurry`
        - `mvn clean package -D modules.repository`
      - If you are using IntelliJ IDEA you can perform the following steps to use actual debugging (using breakpoints etc):
        - From the "Run" menu select "Edit Configurations..."

@@ -1416,6 +1416,11 @@ public final class Installer {
 			input.put(Option.IGNORE_SSL_HOST_CHECK, Boolean.valueOf(ignoreHostCheck));
 		}
 
+		System.setProperty(Option.IGNORE_SSL_CERT_CHECK.getMapping(),
+				Boolean.toString(Boolean.parseBoolean(input.get(Option.IGNORE_SSL_CERT_CHECK))));
+		System.setProperty(Option.IGNORE_SSL_HOST_CHECK.getMapping(),
+				Boolean.toString(Boolean.parseBoolean(input.get(Option.IGNORE_SSL_HOST_CHECK))));
+
 		input.getText().getTextTerminal().println("HTTP Common Properties:");
 		userInput(input, Option.CONNECTION_TIMEOUT, "  HTTP connection timeout",
 				Configuration.DEFAULT_CONNECTION_TIMEOUT.toString());
@@ -1431,8 +1436,10 @@ public final class Installer {
 	}
 
 	private static void setCommonProperties(final Input input) {
-		System.setProperty(Option.IGNORE_SSL_CERT_CHECK.getMapping(), input.get(Option.IGNORE_SSL_CERT_CHECK));
-		System.setProperty(Option.IGNORE_SSL_HOST_CHECK.getMapping(), input.get(Option.IGNORE_SSL_HOST_CHECK));
+		System.setProperty(Option.IGNORE_SSL_CERT_CHECK.getMapping(),
+				Boolean.toString(Boolean.parseBoolean(input.get(Option.IGNORE_SSL_CERT_CHECK))));
+		System.setProperty(Option.IGNORE_SSL_HOST_CHECK.getMapping(),
+				Boolean.toString(Boolean.parseBoolean(input.get(Option.IGNORE_SSL_HOST_CHECK))));
 		if (input.get(Option.CONNECTION_TIMEOUT) != null) {
 			System.setProperty(Option.CONNECTION_TIMEOUT.getMapping(), input.get(Option.CONNECTION_TIMEOUT));
 		} else {
