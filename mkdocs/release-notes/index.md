@@ -28,6 +28,10 @@
 
 ## Improvements
 
+### *Resource actions directory logging*
+
+A missing resource actions directory is now logged at INFO instead of WARN, consistent with other optional directories.
+
 [//]: # (### *Improvement Name* )
 [//]: # (Talk ONLY regarding the improvement)
 [//]: # (Optional But higlhy recommended)
