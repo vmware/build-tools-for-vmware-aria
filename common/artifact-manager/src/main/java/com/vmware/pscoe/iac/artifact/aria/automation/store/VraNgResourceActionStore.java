@@ -81,7 +81,7 @@ public class VraNgResourceActionStore extends AbstractVraNgStore {
 		logger.info("Importing files from the '{}' directory", DIR_RESOURCE_ACTIONS);
 		File folder = Paths.get(sourceDirectory.getPath(), DIR_RESOURCE_ACTIONS).toFile();
 		if (!folder.exists()) {
-			logger.warn("Resource Actions Dir not found.");
+			logger.info("Resource Actions Dir not found.");
 			return;
 		}
 		File[] files = this.filterBasedOnConfiguration(folder,
