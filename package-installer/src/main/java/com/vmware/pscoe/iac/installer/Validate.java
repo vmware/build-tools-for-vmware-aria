@@ -15,7 +15,8 @@
 package com.vmware.pscoe.iac.installer;
 
 import org.beryx.textio.TextIO;
-import org.json.simple.JSONValue;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import javax.net.ssl.*;
 import java.io.*;
@@ -29,11 +30,14 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import com.vmware.pscoe.iac.artifact.common.rest.RestClientFactory;
 
 public final class Validate {
 
 	private static final int DEFAULT_TIMEOUT = 5000;
 	private static final int MAX_PORT_NUMBER = 0x00FFFF;
+
+	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
 	private Validate() {
 	}
@@ -86,7 +90,7 @@ public final class Validate {
 		try {
 			URL url = new URL(urlString);
 			HttpsURLConnection https = (HttpsURLConnection) url.openConnection();
-			disableSecurity(https);
+			configureSsl(https, null);
 			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
 			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
 			https.setDoOutput(false);
@@ -111,7 +115,7 @@ public final class Validate {
 		try {
 			URL url = new URL(urlString);
 			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
-			disableSecurity(https);
+			configureSsl(https, null);
 			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
 			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
 			https.setDoOutput(true);
@@ -156,7 +160,7 @@ public final class Validate {
 		try {
 			URL url = new URL(urlString);
 			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
-			disableSecurity(https);
+			configureSsl(https, null);
 			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
 			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
 			https.setDoOutput(true);
@@ -194,7 +198,7 @@ public final class Validate {
 		try {
 			URL url = new URL(urlString);
 			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
-			disableSecurity(https);
+			configureSsl(https, null);
 			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
 			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
 			https.setDoOutput(true);
@@ -236,7 +240,7 @@ public final class Validate {
 		try {
 			URL url = new URL(urlString);
 			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
-			disableSecurity(https);
+			configureSsl(https, null);
 			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
 			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
 			https.setDoOutput(false);
@@ -274,18 +278,41 @@ public final class Validate {
 		}
 	}
 
-	static class ProjectAndOrg {
-		public String projectId = null;
-		public String org = null;
-		public String orgId = null;
-
-		ProjectAndOrg() {
+	public static ProjectAndOrg getOrgFromId(Properties props, String access, String orgId) {
+		String host = null;
+		int port = -1;
+		String csp = null;
+		try {
+			host = props.getProperty("vrang_host");
+			port = Integer.parseInt(props.getProperty("vrang_port"));
+			csp = props.getProperty("vrang_csp_host");
+		} catch (Throwable t) {
+			return new ProjectAndOrg(null, null, orgId);
 		}
 
-		ProjectAndOrg(String projectId, String org, String orgId) {
-			this.projectId = projectId;
-			this.org = org;
-			this.orgId = orgId;
+		String urlString = "https://" + host + ":" + port + "/csp/gateway/am/api/orgs/" + orgId;
+		try {
+			URL url = new URL(urlString);
+			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
+			configureSsl(https, props);
+			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
+			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
+			https.setDoOutput(false);
+			https.setDoInput(true);
+			https.setRequestMethod("GET");
+			https.setRequestProperty("Accept", "application/json");
+			https.setRequestProperty("Authorization", "Bearer " + access);
+
+			int code = https.getResponseCode();
+			String message = https.getResponseMessage();
+			if (code != HttpURLConnection.HTTP_OK) {
+				return new ProjectAndOrg(null, null, orgId);
+			}
+			Map<?, ?> response = (Map<?, ?>) jsonParse(readFully(https.getInputStream()));
+			String name = "" + response.get("name");
+			return new ProjectAndOrg(null, name, orgId);
+		} catch (IOException | NoSuchAlgorithmException | KeyManagementException e) {
+			return new ProjectAndOrg(null, null, orgId);
 		}
 	}
 
@@ -303,6 +330,21 @@ public final class Validate {
 			return projectVcf9(props, project, input, host, port);
 		}
 		return projectVra8(props, project, input, host, port);
+	}
+
+	static class ProjectAndOrg {
+		public String projectId = null;
+		public String org = null;
+		public String orgId = null;
+
+		ProjectAndOrg() {
+		}
+
+		ProjectAndOrg(String projectId, String org, String orgId) {
+			this.projectId = projectId;
+			this.org = org;
+			this.orgId = orgId;
+		}
 	}
 
 	private static ProjectAndOrg projectVra8(Properties props, String project, TextIO input, String host, int port) {
@@ -329,7 +371,7 @@ public final class Validate {
 		try {
 			URL url = new URL(urlString);
 			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
-			disableSecurity(https);
+			configureSsl(https, props);
 			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
 			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
 			https.setDoOutput(false);
@@ -396,7 +438,7 @@ public final class Validate {
 		try {
 			URL url = new URL(urlString);
 			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
-			disableSecurity(https);
+			configureSsl(https, props);
 			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
 			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
 			https.setDoOutput(false);
@@ -421,7 +463,7 @@ public final class Validate {
 					String orgId = "" + prj.get("orgId");
 					input.getTextTerminal()
 							.println("  Using project \"" + name + "\" (" + id + ") Organization Id: " + orgId);
-					ProjectAndOrg result = getOrgFromIdVcf9(host, port, access, orgId);
+					ProjectAndOrg result = getOrgFromIdVcf9(props, host, port, access, orgId);
 					result.projectId = id;
 					return result;
 				}
@@ -438,50 +480,13 @@ public final class Validate {
 		}
 	}
 
-	public static ProjectAndOrg getOrgFromId(Properties props, String access, String orgId) {
-		String host = null;
-		int port = -1;
-		String csp = null;
-		try {
-			host = props.getProperty("vrang_host");
-			port = Integer.parseInt(props.getProperty("vrang_port"));
-			csp = props.getProperty("vrang_csp_host");
-		} catch (Throwable t) {
-			return new ProjectAndOrg(null, null, orgId);
-		}
-
-		String urlString = "https://" + host + ":" + port + "/csp/gateway/am/api/orgs/" + orgId;
-		try {
-			URL url = new URL(urlString);
-			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
-			disableSecurity(https);
-			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
-			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
-			https.setDoOutput(false);
-			https.setDoInput(true);
-			https.setRequestMethod("GET");
-			https.setRequestProperty("Accept", "application/json");
-			https.setRequestProperty("Authorization", "Bearer " + access);
-
-			int code = https.getResponseCode();
-			String message = https.getResponseMessage();
-			if (code != HttpURLConnection.HTTP_OK) {
-				return new ProjectAndOrg(null, null, orgId);
-			}
-			Map<?, ?> response = (Map<?, ?>) jsonParse(readFully(https.getInputStream()));
-			String name = "" + response.get("name");
-			return new ProjectAndOrg(null, name, orgId);
-		} catch (IOException | NoSuchAlgorithmException | KeyManagementException e) {
-			return new ProjectAndOrg(null, null, orgId);
-		}
-	}
-
-	private static ProjectAndOrg getOrgFromIdVcf9(String host, int port, String access, String orgId) {
+	private static ProjectAndOrg getOrgFromIdVcf9(Properties props, String host, int port, String access,
+			String orgId) {
 		String urlString = "https://" + host + ":" + port + "/cloudapi/1.0.0/orgs";
 		try {
 			URL url = new URL(urlString);
 			HttpsURLConnection https = (HttpsURLConnection) (url.openConnection());
-			disableSecurity(https);
+			configureSsl(https, props);
 			https.setConnectTimeout(DEFAULT_TIMEOUT); // millis
 			https.setReadTimeout(DEFAULT_TIMEOUT); // millis
 			https.setDoOutput(false);
@@ -511,32 +516,45 @@ public final class Validate {
 		}
 	}
 
-	private static void disableSecurity(HttpsURLConnection https)
+	private static void configureSsl(HttpsURLConnection https, Properties props)
 			throws NoSuchAlgorithmException, KeyManagementException {
-		https.setHostnameVerifier(new HostnameVerifier() {
-			public boolean verify(String host, SSLSession session) {
-				return true;
-			}
-		});
-		TrustManager tm = new X509TrustManager() {
-			public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
-			}
+		if (isIgnoreSslHostname(props)) {
+			https.setHostnameVerifier(new HostnameVerifier() {
+				public boolean verify(String host, SSLSession session) {
+					return true;
+				}
+			});
+		}
+		if (isIgnoreSslCertificate(props)) {
+			TrustManager tm = new X509TrustManager() {
+				public void checkClientTrusted(X509Certificate[] chain, String authType)
+						throws CertificateException {
+				}
 
-			public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
-			}
+				public void checkServerTrusted(X509Certificate[] chain, String authType)
+						throws CertificateException {
+				}
 
-			public X509Certificate[] getAcceptedIssuers() {
-				return null;
-			}
-		};
-		SSLContext tls = SSLContext.getInstance("TLS");
-		tls.init(null, new TrustManager[] { tm }, null);
-		SSLSocketFactory factory = tls.getSocketFactory();
-		https.setSSLSocketFactory(factory);
+				public X509Certificate[] getAcceptedIssuers() {
+					return new X509Certificate[0];
+				}
+			};
+			SSLContext tls = SSLContext.getInstance("TLS");
+			tls.init(null, new TrustManager[] { tm }, null);
+			SSLSocketFactory factory = tls.getSocketFactory();
+			https.setSSLSocketFactory(factory);
+		}
 	}
 
-	private static Map jsonParse(String str) {
-		return (Map) JSONValue.parse(str);
+	private static Map<?, ?> jsonParse(String str) {
+		if (str == null || str.trim().isEmpty()) {
+			return null;
+		}
+		try {
+			return OBJECT_MAPPER.readValue(str, Map.class);
+		} catch (JsonProcessingException e) {
+			return null;
+		}
 	}
 
 	private static String readFully(InputStream stream) throws IOException {
@@ -549,6 +567,32 @@ public final class Validate {
 			out.append(buffer, 0, charsRead);
 		}
 		return out.toString();
+	}
+
+	private static boolean isIgnoreSslCertificate(Properties props) {
+		String sysProp = System.getProperty(RestClientFactory.IGNORE_SSL_CERTIFICATE_VERIFICATION);
+		if (sysProp != null) {
+			return Boolean.parseBoolean(sysProp);
+		}
+		if (props != null) {
+			String prop = props.getProperty(Option.IGNORE_SSL_CERT_CHECK.getName(),
+					props.getProperty(RestClientFactory.IGNORE_SSL_CERTIFICATE_VERIFICATION));
+			return Boolean.parseBoolean(prop);
+		}
+		return false;
+	}
+
+	private static boolean isIgnoreSslHostname(Properties props) {
+		String sysProp = System.getProperty(RestClientFactory.IGNORE_SSL_HOSTNAME_VERIFICATION);
+		if (sysProp != null) {
+			return Boolean.parseBoolean(sysProp);
+		}
+		if (props != null) {
+			String prop = props.getProperty(Option.IGNORE_SSL_HOST_CHECK.getName(),
+					props.getProperty(RestClientFactory.IGNORE_SSL_HOSTNAME_VERIFICATION));
+			return Boolean.parseBoolean(prop);
+		}
+		return false;
 	}
 
 }
