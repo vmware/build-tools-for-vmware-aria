@@ -57,6 +57,23 @@ public class VcfAutoConfiguration extends Configuration {
 	 */
 	public static final String REFRESH_TOKEN = "refresh.token";
 	/**
+	 * Selects VCFA 9 authentication: VCFA uses Cloud Director sessions, VIDM uses
+	 * the Aria Automation CSP flow for upgraded environments.
+	 */
+	public static final String AUTH_PROVIDER = "auth.provider";
+	/**
+	 * param AUTH_PROVIDER_VCFA (VCF9).
+	 */	
+	public static final String AUTH_PROVIDER_VCFA = "VCFA";
+	/**
+	 * param AUTH_PROVIDER_VIDM (VRA8).
+	 */	
+	public static final String AUTH_PROVIDER_VIDM = "VIDM";
+	/**
+	 * param DEFAULT_AUTH_PROVIDER (set to VCFA).
+	 */		
+	public static final String DEFAULT_AUTH_PROVIDER = AUTH_PROVIDER_VCFA;
+	/**
 	 * param IMPORT_TIMEOUT.
 	 */
 	public static final String IMPORT_TIMEOUT = "import.timeout";
@@ -161,6 +178,13 @@ public class VcfAutoConfiguration extends Configuration {
 	}
 
 	/**
+	 * @return the configured VCFA 9 authentication provider
+	 */
+	public String getAuthProvider() {
+		return this.properties.getProperty(AUTH_PROVIDER, DEFAULT_AUTH_PROVIDER).trim();
+	}
+
+	/**
 	 * @return String
 	 */
 	public String getCloudProxyName() {
@@ -241,6 +265,12 @@ public class VcfAutoConfiguration extends Configuration {
 
 		if (StringUtils.isEmpty(getRefreshToken()) && StringUtils.isEmpty(super.getUsername())) {
 			message.append("Refresh token or Username ");
+		}
+
+		String authProvider = getAuthProvider();
+		if (!AUTH_PROVIDER_VCFA.equalsIgnoreCase(authProvider) && !AUTH_PROVIDER_VIDM.equalsIgnoreCase(authProvider)) {
+			throw new ConfigurationException("Unsupported authentication provider '" + authProvider
+					+ "'. Supported providers: VCFA, VIDM");
 		}
 
 		if (message.length() != 0) {

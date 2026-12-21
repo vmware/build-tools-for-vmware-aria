@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import com.vmware.pscoe.iac.artifact.common.rest.RestClientFactory;
+import com.vmware.pscoe.iac.artifact.vcf.automation.configuration.VcfAutoConfiguration;
 
 public final class Validate {
 
@@ -152,6 +153,21 @@ public final class Validate {
 	}
 
 	public static String vcfa(String csp, int port, String user, String pass, TextIO input) {
+		return vcfa(csp, port, user, pass, VcfAutoConfiguration.DEFAULT_AUTH_PROVIDER, input);
+	}
+
+	public static String vcfa(String csp, int port, String user, String pass, String authProvider, TextIO input) {
+		if (VcfAutoConfiguration.AUTH_PROVIDER_VIDM.equalsIgnoreCase(authProvider)) {
+			return vrang(csp, port, user, pass, input);
+		}
+		if (!VcfAutoConfiguration.AUTH_PROVIDER_VCFA.equalsIgnoreCase(authProvider)) {
+			if (input != null) {
+				input.getTextTerminal().println("  WARNING: Unsupported VCFA authentication provider '" + authProvider
+						+ "'. Choose VCFA or VIDM.");
+			}
+			return null;
+		}
+
 		String urlString = "https://" + csp + ":" + port + "/cloudapi/1.0.0/sessions";
 		if (user.toLowerCase().contains("@system")) {
 			urlString = urlString + "/provider";
@@ -332,6 +348,58 @@ public final class Validate {
 		return projectVra8(props, project, input, host, port);
 	}
 
+	public static ProjectAndOrg projectVcfa(Properties props, String project, TextIO input) {
+		String host = props.getProperty("vcfa_host");
+		try {
+			int port = Integer.parseInt(props.getProperty("vcfa_port"));
+			if (isVcfAutomation9(host, port, input)) {
+				return projectVcf9(props, project, input, host, port);
+			}
+		} catch (NumberFormatException e) {
+			// Return an empty result if no valid VCFA endpoint was configured.
+		}
+		return new ProjectAndOrg();
+	}
+
+	public static String vrangToken(String csp, int port, String refresh, TextIO input) {
+		if (refresh == null || refresh.trim().isEmpty()) {
+			return null;
+		}
+		String urlString = "https://" + csp + ":" + port + "/csp/gateway/am/api/auth/api-tokens/authorize";
+		try {
+			URL url = new URL(urlString);
+			HttpsURLConnection https = (HttpsURLConnection) url.openConnection();
+			configureSsl(https, null);
+			https.setConnectTimeout(DEFAULT_TIMEOUT);
+			https.setReadTimeout(DEFAULT_TIMEOUT);
+			https.setDoOutput(true);
+			https.setRequestMethod("POST");
+			https.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+			String body = "refresh_token=" + URLEncoder.encode(refresh.trim(), StandardCharsets.UTF_8);
+			try (OutputStream out = https.getOutputStream()) {
+				out.write(body.getBytes(StandardCharsets.UTF_8));
+			}
+
+			int code = https.getResponseCode();
+			if (code != HttpURLConnection.HTTP_OK) {
+				if (input != null) {
+					input.getTextTerminal().println("  WARNING: Cannot successfully authenticate with vIDM refresh token against \""
+							+ urlString + "\". " + code + " " + https.getResponseMessage());
+				}
+				return null;
+			}
+			Map<?, ?> response = jsonParse(readFully(https.getInputStream()));
+			Object accessToken = response == null ? null : response.get("access_token");
+			return accessToken == null ? null : accessToken.toString();
+		} catch (IOException | NoSuchAlgorithmException | KeyManagementException e) {
+			if (input != null) {
+				input.getTextTerminal().println("  WARNING: Cannot successfully authenticate with vIDM refresh token against \""
+						+ urlString + "\" : " + e.getClass().getName() + " : " + e.getLocalizedMessage());
+			}
+			return null;
+		}
+	}
+
 	static class ProjectAndOrg {
 		public String projectId = null;
 		public String org = null;
@@ -420,12 +488,17 @@ public final class Validate {
 		String pass = null;
 		String access = null;
 		try {
-			csp = props.getProperty("vrang_csp_host");
-			refresh = props.getProperty("vrang_refresh_token");
-			user = props.getProperty("vrang_username");
-			pass = props.getProperty("vrang_password");
+			csp = getVcfaProperty(props, "csp_host");
+			refresh = getVcfaProperty(props, "refresh_token");
+			user = getVcfaProperty(props, "username");
+			pass = getVcfaProperty(props, "password");
 			csp = csp == null || csp.trim().length() <= 0 ? host : csp;
-			if (refresh != null) {
+			if (VcfAutoConfiguration.AUTH_PROVIDER_VIDM.equalsIgnoreCase(getVcfaAuthProvider(props))) {
+				if (refresh == null) {
+					refresh = vrang(csp, port, user, pass, null);
+				}
+				access = vrangToken(csp, port, refresh, null);
+			} else if (refresh != null) {
 				access = token(csp, port, refresh, null);
 			} else {
 				access = vcfa(csp, port, user, pass, null);
@@ -478,6 +551,17 @@ public final class Validate {
 							+ " : " + e.getLocalizedMessage());
 			return new ProjectAndOrg();
 		}
+	}
+
+	private static String getVcfaAuthProvider(Properties props) {
+		return props.getProperty("vcfa_auth_provider",
+				props.getProperty("vrang_auth_provider", props.getProperty(VcfAutoConfiguration.AUTH_PROVIDER,
+						VcfAutoConfiguration.DEFAULT_AUTH_PROVIDER)));
+	}
+
+	private static String getVcfaProperty(Properties props, String suffix) {
+		String vcfaValue = props.getProperty("vcfa_" + suffix);
+		return vcfaValue == null ? props.getProperty("vrang_" + suffix) : vcfaValue;
 	}
 
 	private static ProjectAndOrg getOrgFromIdVcf9(Properties props, String host, int port, String access,

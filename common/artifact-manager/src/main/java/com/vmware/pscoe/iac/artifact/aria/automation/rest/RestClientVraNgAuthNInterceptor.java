@@ -40,10 +40,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
-import com.vmware.pscoe.iac.artifact.aria.automation.configuration.ConfigurationVraNg;
+import com.vmware.pscoe.iac.artifact.common.configuration.Configuration;
+import com.vmware.pscoe.iac.artifact.common.configuration.ConfigurationWithRefreshToken;
 import com.vmware.pscoe.iac.artifact.common.rest.RestClientRequestInterceptor;
 
-public class RestClientVraNgAuthNInterceptor extends RestClientRequestInterceptor<ConfigurationVraNg> {
+public class RestClientVraNgAuthNInterceptor extends RestClientRequestInterceptor<Configuration> {
 	private static final String SERVICE_REFRESH_TOKEN = "/csp/gateway/am/api/auth/api-tokens/authorize";
 	private static final String SERVICE_CREDENTIALS = "/csp/gateway/am/api/login";
 	private static final String DEFAULT_TOKEN_TYPE = "Bearer";
@@ -54,7 +55,7 @@ public class RestClientVraNgAuthNInterceptor extends RestClientRequestIntercepto
 	private String tokenType;
 	private LocalDateTime tokenExpirationDate;
 
-	public RestClientVraNgAuthNInterceptor(ConfigurationVraNg configuration, RestTemplate restTemplate) {
+	public RestClientVraNgAuthNInterceptor(Configuration configuration, RestTemplate restTemplate) {
 		super(configuration, restTemplate);
 		this.tokenType = DEFAULT_TOKEN_TYPE;
 	}
@@ -78,9 +79,11 @@ public class RestClientVraNgAuthNInterceptor extends RestClientRequestIntercepto
 
 	private void acquireToken(HttpRequest request) throws JsonProcessingException {
 		String refreshToken;
-		if (getConfiguration().getRefreshToken() != null && !getConfiguration().getRefreshToken().isEmpty()) {
+		String configuredRefreshToken = getConfiguration().properties
+				.getProperty(ConfigurationWithRefreshToken.REFRESH_TOKEN);
+		if (configuredRefreshToken != null && !configuredRefreshToken.isEmpty()) {
 			logger.info("Acquiring with refresh token");
-			refreshToken = getConfiguration().getRefreshToken();
+			refreshToken = configuredRefreshToken;
 		} else {
 			logger.info("Acquiring refresh token with credentials");
 			ResponseEntity<String> requestWithCredentialsResponse = this.requestWithCredentials(request);
@@ -105,7 +108,7 @@ public class RestClientVraNgAuthNInterceptor extends RestClientRequestIntercepto
 		final URI tokenUri = UriComponentsBuilder.newInstance()
 				.scheme(request.getURI().getScheme())
 				.host(this.getConfiguration().getAuthHost())
-				.port(this.getConfiguration().getPort())
+				.port(this.getConfiguration().getAuthPort())
 				.path(SERVICE_REFRESH_TOKEN).build().toUri();
 
 		logger.info("Token URI: {}", tokenUri);
@@ -126,7 +129,7 @@ public class RestClientVraNgAuthNInterceptor extends RestClientRequestIntercepto
 		final URI tokenUri = UriComponentsBuilder.newInstance()
 				.scheme(request.getURI().getScheme())
 				.host(this.getConfiguration().getAuthHost())
-				.port(this.getConfiguration().getPort())
+				.port(this.getConfiguration().getAuthPort())
 				.path(SERVICE_CREDENTIALS)
 				.queryParam("access_token")
 				.build().toUri();

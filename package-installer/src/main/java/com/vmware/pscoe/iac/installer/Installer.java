@@ -118,6 +118,12 @@ enum Option {
 			"vrang_csp_host",
 			ConfigurationVraNg.CSP_HOST),
 	/**
+	 * vRA-NG authentication provider override for upgraded VCFA environments.
+	 */
+	VRANG_AUTH_PROVIDER(
+			"vrang_auth_provider",
+			VcfAutoConfiguration.AUTH_PROVIDER),
+	/**
 	 * VRANG proxy.
 	 */
 	VRANG_PROXY(
@@ -231,6 +237,12 @@ enum Option {
 	VCFA_CSP_SERVER(
 			"vcfa_csp_host",
 			VcfAutoConfiguration.CSP_HOST),
+	/**
+	 * VCFA authentication provider (VCFA or VIDM).
+	 */
+	VCFA_AUTH_PROVIDER(
+			"vcfa_auth_provider",
+			VcfAutoConfiguration.AUTH_PROVIDER),
 	/**
 	 * VCFA proxy.
 	 */
@@ -1369,6 +1381,9 @@ public final class Installer {
 		if (input.get(Option.VCFA_CSP_SERVER) != null) {
 			input.put(Option.VRANG_CSP_SERVER, input.get(Option.VCFA_CSP_SERVER));
 		}
+		if (input.get(Option.VCFA_AUTH_PROVIDER) != null) {
+			input.put(Option.VRANG_AUTH_PROVIDER, input.get(Option.VCFA_AUTH_PROVIDER));
+		}
 		if (input.get(Option.VCFA_AUTH_WITH_REFRESH_TOKEN) != null) {
 			input.put(Option.VRANG_AUTH_WITH_REFRESH_TOKEN, input.get(Option.VCFA_AUTH_WITH_REFRESH_TOKEN));
 		}
@@ -1556,21 +1571,30 @@ public final class Installer {
 
 		// keep CSP (Authentication) server same as host server, without asking
 		input.put(Option.VCFA_CSP_SERVER, input.get(Option.VCFA_SERVER));
+		userInput(input, Option.VCFA_AUTH_PROVIDER, "  Authentication provider (VCFA or VIDM)",
+				VcfAutoConfiguration.DEFAULT_AUTH_PROVIDER);
 
 		userInput(input, Option.VCFA_AUTH_WITH_REFRESH_TOKEN, "  Authenticate with refresh token?:", false);
 		if (input.allTrue(Option.VCFA_AUTH_WITH_REFRESH_TOKEN)) {
 			userInput(input, Option.VCFA_REFRESH_TOKEN, "    VCFA Refresh Token");
-			Validate.token(input.get(Option.VCFA_SERVER), Integer.valueOf(input.get(Option.VCFA_PORT)),
-					input.get(Option.VCFA_REFRESH_TOKEN), input.getText());
+			if (VcfAutoConfiguration.AUTH_PROVIDER_VIDM
+					.equalsIgnoreCase(input.get(Option.VCFA_AUTH_PROVIDER))) {
+				Validate.vrangToken(input.get(Option.VCFA_CSP_SERVER), Integer.valueOf(input.get(Option.VCFA_PORT)),
+						input.get(Option.VCFA_REFRESH_TOKEN), input.getText());
+			} else {
+				Validate.token(input.get(Option.VCFA_SERVER), Integer.valueOf(input.get(Option.VCFA_PORT)),
+						input.get(Option.VCFA_REFRESH_TOKEN), input.getText());
+			}
 		} else {
 			userInput(input, Option.VCFA_USERNAME, "    VCFA Username");
 			passInput(input, Option.VCFA_PASSWORD, "    VCFA Password");
 			Validate.vcfa(input.get(Option.VCFA_CSP_SERVER),
 					Integer.valueOf(input.get(Option.VCFA_PORT)),
-					input.get(Option.VCFA_USERNAME), input.get(Option.VCFA_PASSWORD), input.getText());
+					input.get(Option.VCFA_USERNAME), input.get(Option.VCFA_PASSWORD),
+					input.get(Option.VCFA_AUTH_PROVIDER), input.getText());
 		}
 		userInput(input, Option.VCFA_PROJECT_NAME, "  Project name");
-		Validate.ProjectAndOrg validated = Validate.project(input, input.get(Option.VCFA_PROJECT_NAME),
+		Validate.ProjectAndOrg validated = Validate.projectVcfa(input, input.get(Option.VCFA_PROJECT_NAME),
 				input.getText());
 		userInput(input, Option.VCFA_ORGANIZATION_NAME,
 				"  Organization Name", validated.org);
