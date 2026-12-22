@@ -147,6 +147,19 @@ class ValidateTest {
         assertTrue(requestReceived.get());
     }
 
+    @Test
+    void testExchangesVidmRefreshTokenForAccessToken() throws Exception {
+        Path ksPath = generateKeyStore("vidm-token.p12", "CN=untrusted-wrong-domain.invalid", null);
+        int port = startHttpsServer(ksPath);
+        System.setProperty(RestClientFactory.IGNORE_SSL_CERTIFICATE_VERIFICATION, "true");
+        System.setProperty(RestClientFactory.IGNORE_SSL_HOSTNAME_VERIFICATION, "true");
+
+        String accessToken = Validate.vrangToken("127.0.0.1", port, "QA_SYNTHETIC_REFRESH_TOKEN", null);
+
+        assertEquals("VALIDATED_VIDM_ACCESS_TOKEN", accessToken);
+        assertTrue(requestReceived.get());
+    }
+
     private Properties hostProps(int port) {
         Properties props = new Properties();
         props.setProperty("vrang_host", "127.0.0.1");
@@ -187,6 +200,16 @@ class ValidateTest {
         server.createContext("/iaas/api/login", exchange -> {
             requestReceived.set(true);
             byte[] body = "{\"token\":\"VALIDATED_IAAS_TOKEN\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/csp/gateway/am/api/auth/api-tokens/authorize", exchange -> {
+            requestReceived.set(true);
+            byte[] body = "{\"access_token\":\"VALIDATED_VIDM_ACCESS_TOKEN\"}"
+                    .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
             try (OutputStream os = exchange.getResponseBody()) {

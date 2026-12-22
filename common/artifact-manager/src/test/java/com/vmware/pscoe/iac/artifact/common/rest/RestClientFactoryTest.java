@@ -15,6 +15,8 @@
 package com.vmware.pscoe.iac.artifact.common.rest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Properties;
 
@@ -60,5 +62,21 @@ class RestClientFactoryTest {
 		ConfigurationVcd vcdConfig = RestClientFactory.createConfigurationVcd(config);
 
 		assertEquals(ORG_NAME, vcdConfig.getOrgName());
+	}
+
+	@Test
+	void testVcfaAuthenticationDefaultsToVcfaSessions() {
+		VcfAutoConfiguration config = VcfAutoConfiguration.fromProperties(providerAdminProperties());
+
+		assertFalse(RestClientFactory.usesVidmAuthentication(config));
+	}
+
+	@Test
+	void testVcfaAuthenticationCanSelectVidm() {
+		Properties props = providerAdminProperties();
+		props.setProperty(VcfAutoConfiguration.AUTH_PROVIDER, VcfAutoConfiguration.AUTH_PROVIDER_VIDM);
+		VcfAutoConfiguration config = VcfAutoConfiguration.fromProperties(props);
+
+		assertTrue(RestClientFactory.usesVidmAuthentication(config));
 	}
 }

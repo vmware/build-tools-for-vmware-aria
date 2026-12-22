@@ -28,16 +28,21 @@
 
 ## Improvements
 
-[//]: # (### *Improvement Name* )
-[//]: # (Talk ONLY regarding the improvement)
-[//]: # (Optional But higlhy recommended)
-[//]: # (#### Previous Behavior)
-[//]: # (Explain how it used to behave, regarding to the change)
-[//]: # (Optional But higlhy recommended)
-[//]: # (#### New Behavior)
-[//]: # (Explain how it behaves now, regarding to the change)
-[//]: # (Optional But higlhy recommended Specify *NONE* if missing)
-[//]: # (#### Relevant Documentation:)
+### VCFA 9 authentication can use vIDM for upgraded environments
+
+Build Tools now supports VCFA 9 environments upgraded from Aria Automation 8.x that continue to use vIDM as their identity provider. Set `vcfa.auth.provider` to `VIDM` to select the Aria Automation CSP authentication flow; the default `VCFA` value preserves the existing Cloud Director session flow. In vIDM mode, the configured `vcfa.refresh.token` is used when present.
+
+#### Previous Behavior
+
+Authentication was selected from the product version alone. Every VCFA 9 environment used Cloud Director session endpoints, so users authenticated through vIDM could not authenticate successfully.
+
+#### New Behavior
+
+VCFA 9 authentication can be explicitly selected as `VCFA` or `VIDM`. The vIDM option uses CSP authentication with either username and password or a refresh token.
+
+#### Relevant Documentation
+
+- [Issue 1293](https://github.com/vmware/build-tools-for-vmware-aria/issues/1293)
 
 ## Upgrade procedure
 

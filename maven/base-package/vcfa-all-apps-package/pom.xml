@@ -41,6 +41,7 @@
 						<project.name>${vcfa.project.name}</project.name>
 						<org.name>${vcfa.org.name}</org.name>
 						<refresh.token>${vcfa.refresh.token}</refresh.token>
+						<auth.provider>${vcfa.auth.provider}</auth.provider>
 						<bp.release>${vcfa.bp.release}</bp.release>
 						<vro.integration>${vcfa.vro.integration}</vro.integration>
 						<import.timeout>${vcfa.import.timeout}</import.timeout>

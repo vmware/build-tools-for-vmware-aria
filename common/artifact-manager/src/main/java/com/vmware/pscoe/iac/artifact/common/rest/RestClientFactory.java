@@ -311,6 +311,25 @@ public final class RestClientFactory {
 		return ConfigurationVcd.fromProperties(properties);
 	}
 
+	static boolean usesVidmAuthentication(Configuration configuration) {
+		String authProvider = configuration.properties.getProperty(VcfAutoConfiguration.AUTH_PROVIDER,
+				VcfAutoConfiguration.DEFAULT_AUTH_PROVIDER).trim();
+		if (VcfAutoConfiguration.AUTH_PROVIDER_VIDM.equalsIgnoreCase(authProvider)) {
+			return true;
+		}
+		if (VcfAutoConfiguration.AUTH_PROVIDER_VCFA.equalsIgnoreCase(authProvider)) {
+			return false;
+		}
+		throw new IllegalArgumentException("Unsupported VCFA authentication provider '" + authProvider
+				+ "'. Supported providers: VCFA, VIDM");
+	}
+
+	private static void attachVcfaVidmInterceptor(Configuration configuration, RestTemplate restTemplate) {
+		RestClientRequestInterceptor<Configuration> interceptor = new RestClientVraNgAuthNInterceptor(configuration,
+				restTemplate);
+		restTemplate.getInterceptors().add(interceptor);
+	}
+
 	private static void attachVcdInterceptor(ConfigurationVcd configuration, RestTemplate restTemplate,
 			Boolean useProviderAuth) {
 		RestClientVcd vcdRestClient = new RestClientVcd(configuration, restTemplate);
@@ -343,10 +362,14 @@ public final class RestClientFactory {
 		String apiVersion = getVraApiVersion(configuration, restTemplate);
 
 		if (apiVersion.startsWith(VRA_9_VERSION_PREFIX)) {
-			ConfigurationVcd vcdConfiguration = createConfigurationVcd(configuration);
-			attachVcdInterceptor(vcdConfiguration, restTemplate, configuration.getDomain().equals(SYSTEM_DOMAIN));
+			if (usesVidmAuthentication(configuration)) {
+				attachVcfaVidmInterceptor(configuration, restTemplate);
+			} else {
+				ConfigurationVcd vcdConfiguration = createConfigurationVcd(configuration);
+				attachVcdInterceptor(vcdConfiguration, restTemplate, configuration.getDomain().equals(SYSTEM_DOMAIN));
+			}
 		} else {
-			RestClientRequestInterceptor<ConfigurationVraNg> interceptor = new RestClientVraNgAuthNInterceptor(
+			RestClientRequestInterceptor<Configuration> interceptor = new RestClientVraNgAuthNInterceptor(
 					configuration, restTemplate);
 			restTemplate.getInterceptors().add(interceptor);
 		}
@@ -375,9 +398,13 @@ public final class RestClientFactory {
 
 				if (apiVersion.startsWith(VRA_9_VERSION_PREFIX)) {
 					// For VCF 9 use VCD based interceptor to authenticate
-					ConfigurationVcd vcdConfiguration = createConfigurationVcd(configuration);
-					attachVcdInterceptor(vcdConfiguration, restTemplate,
-							configuration.getDomain().equals(SYSTEM_DOMAIN));
+					if (usesVidmAuthentication(configuration)) {
+						attachVcfaVidmInterceptor(configuration, restTemplate);
+					} else {
+						ConfigurationVcd vcdConfiguration = createConfigurationVcd(configuration);
+										attachVcdInterceptor(vcdConfiguration, restTemplate,
+								configuration.getDomain().equals(SYSTEM_DOMAIN));
+					}
 				} else {
 					RestClientRequestInterceptor<ConfigurationVro> interceptor = new RestClientVroSsoAuthNInterceptor(
 							configuration, restTemplate);
@@ -407,8 +434,12 @@ public final class RestClientFactory {
 		String apiVersion = getVraApiVersion(configuration, restTemplate);
 
 		if (apiVersion.startsWith(VRA_9_VERSION_PREFIX)) {
-			ConfigurationVcd vcdConfiguration = createConfigurationVcd(configuration);
-			attachVcdInterceptor(vcdConfiguration, restTemplate, configuration.getDomain().equals(SYSTEM_DOMAIN));
+			if (usesVidmAuthentication(configuration)) {
+				attachVcfaVidmInterceptor(configuration, restTemplate);
+			} else {
+				ConfigurationVcd vcdConfiguration = createConfigurationVcd(configuration);
+				attachVcdInterceptor(vcdConfiguration, restTemplate, configuration.getDomain().equals(SYSTEM_DOMAIN));
+			}
 		}
 
 		return new RestClientVcfAuto(configuration, restTemplate);
@@ -464,10 +495,14 @@ public final class RestClientFactory {
 
 		// For VCF 9 use VCD based interceptor to authenticate
 		if (apiVersion.startsWith(VRA_9_VERSION_PREFIX)) {
-			ConfigurationVcd vcdConfiguration = createConfigurationVcd(configuration);
-			attachVcdInterceptor(vcdConfiguration, restTemplate, configuration.getDomain().equals(SYSTEM_DOMAIN));
+			if (usesVidmAuthentication(configuration)) {
+				attachVcfaVidmInterceptor(configuration, restTemplate);
+			} else {
+				ConfigurationVcd vcdConfiguration = createConfigurationVcd(configuration);
+				attachVcdInterceptor(vcdConfiguration, restTemplate, configuration.getDomain().equals(SYSTEM_DOMAIN));
+			}
 		} else {
-			RestClientRequestInterceptor<ConfigurationVraNg> interceptor = new RestClientVraNgAuthNInterceptor(
+			RestClientRequestInterceptor<Configuration> interceptor = new RestClientVraNgAuthNInterceptor(
 					configuration, restTemplate);
 			restTemplate.getInterceptors().add(interceptor);
 		}
@@ -569,7 +604,7 @@ public final class RestClientFactory {
 	 */
 	public static RestClientCs getClientCs(ConfigurationCs configuration) {
 		RestTemplate restTemplate = getInsecureRestTemplate(configuration.getProxy());
-		RestClientRequestInterceptor<ConfigurationVraNg> interceptor = new RestClientVraNgAuthNInterceptor(
+		RestClientRequestInterceptor<Configuration> interceptor = new RestClientVraNgAuthNInterceptor(
 				configuration, restTemplate);
 		restTemplate.getInterceptors().add(interceptor);
 		return new RestClientCs(configuration, restTemplate);
