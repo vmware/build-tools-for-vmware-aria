@@ -28,6 +28,14 @@
 
 ## Improvements
 
+### *Resource actions directory logging*
+
+A missing resource actions directory is now logged at INFO instead of WARN, consistent with other optional directories.
+
+### *Maven deploy configuration*
+
+Removed an unsupported Maven deploy setting that emitted a warning without affecting the build lifecycle.
+
 [//]: # (### *Improvement Name* )
 [//]: # (Talk ONLY regarding the improvement)
 [//]: # (Optional But higlhy recommended)
