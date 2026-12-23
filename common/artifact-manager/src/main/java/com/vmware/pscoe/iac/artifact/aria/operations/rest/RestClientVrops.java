@@ -14,9 +14,15 @@
  */
 package com.vmware.pscoe.iac.artifact.aria.operations.rest;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +33,16 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringEscapeUtils;
@@ -80,6 +96,11 @@ import com.vmware.pscoe.iac.artifact.aria.operations.store.models.VropsPackageMe
 import com.vmware.pscoe.iac.artifact.common.configuration.Configuration;
 import com.vmware.pscoe.iac.artifact.common.rest.RestClient;
 import com.vmware.pscoe.iac.artifact.common.store.Version;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 
 @SuppressWarnings("deprecation")
 public class RestClientVrops extends RestClient {
@@ -211,6 +232,10 @@ public class RestClientVrops extends RestClient {
 	 * DEFAULT_PAGE_SIZE.
 	 */
 	private static final int DEFAULT_PAGE_SIZE = 10000;
+	/**
+	 * ZIP_BUFFER_SIZE.
+	 */
+	private static final int ZIP_BUFFER_SIZE = 1024;
 	/**
 	 * VROPS_KIND_ALL.
 	 */
@@ -383,33 +408,40 @@ public class RestClientVrops extends RestClient {
 	 * @throws Exception exception
 	 */
 	public void importPolicyFromZip(String policyName, File file, Boolean force) throws Exception {
-		URI uri;
+		File importFile = normalizePolicyParentIds(file);
 		try {
-			// for newer vROPs versions the policies API is no longer internal.
-			if (this.isVersionAbove812()) {
-				uri = getURI(getURIBuilder().setPath(POLICIES_IMPORT_PUBLIC_API));
-			} else {
-				uri = getURI(getURIBuilder().setPath(POLICIES_IMPORT_INTERNAL_API));
+			URI uri;
+			try {
+				// for newer vROPs versions the policies API is no longer internal.
+				if (this.isVersionAbove812()) {
+					uri = getURI(getURIBuilder().setPath(POLICIES_IMPORT_PUBLIC_API));
+				} else {
+					uri = getURI(getURIBuilder().setPath(POLICIES_IMPORT_INTERNAL_API));
+				}
+			} catch (RuntimeException e) {
+				throw e;
 			}
-		} catch (RuntimeException e) {
-			throw e;
-		}
-		HttpHeaders headers = new HttpHeaders();
-		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-		// older vROPs versions use internal API, thus header must be set for it
-		if (!this.isVersionAbove812()) {
-			headers.set(INTERNAL_API_HEADER_NAME, Boolean.TRUE.toString());
-		}
-		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-		body.add("policy", new FileSystemResource(file));
-		body.add("forceImport", force);
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+			// older vROPs versions use internal API, thus header must be set for it
+			if (!this.isVersionAbove812()) {
+				headers.set(INTERNAL_API_HEADER_NAME, Boolean.TRUE.toString());
+			}
+			MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+			body.add("policy", new FileSystemResource(importFile));
+			body.add("forceImport", force);
 
-		HttpEntity<MultiValueMap<String, Object>> requestEntity = new HttpEntity<>(body, headers);
-		try {
-			restTemplate.postForEntity(uri, requestEntity, String.class);
-		} catch (RestClientException e) {
-			throw new RuntimeException(
-					String.format("The policy '%s' could not be imported : %s.", policyName, e.getMessage()), e);
+			HttpEntity<MultiValueMap<String, Object>> requestEntity = new HttpEntity<>(body, headers);
+			try {
+				restTemplate.postForEntity(uri, requestEntity, String.class);
+			} catch (RestClientException e) {
+				throw new RuntimeException(
+						String.format("The policy '%s' could not be imported : %s.", policyName, e.getMessage()), e);
+			}
+		} finally {
+			if (importFile != file) {
+				Files.deleteIfExists(importFile.toPath());
+			}
 		}
 	}
 
@@ -1751,7 +1783,7 @@ public class RestClientVrops extends RestClient {
 
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.APPLICATION_JSON);
-		HttpEntity<String> entity = new HttpEntity<>(definitionPayload, headers);
+	 HttpEntity<String> entity = new HttpEntity<>(definitionPayload, headers);
 		ResponseEntity<String> responseEntity = new ResponseEntity<>(HttpStatus.OK);
 		String definitionName = getDefinitionName(definition, definitionType);
 
@@ -1863,12 +1895,12 @@ public class RestClientVrops extends RestClient {
 		// check whether adapter kind is present
 		if (adapterKind == null) {
 			logger.error(
-					"Invalid Symptom definition: adapterKindKeyNode field is required and must be a string value. Symptom definition: '{}'",
+					"Invalid Symptom definition: adapterKindKey field is required and must be a string value. Symptom definition: '{}'",
 					((SymptomDefinitionDTO.SymptomDefinition) definition).getName());
 			return false;
 		}
 
-		// adapterKindKeyNode equals to all is not supported by the vROps Rest API
+		// adapterKindKey equals to all is not supported by the vROps Rest API
 		// (version 8.0.0.14857692), it responds with httpStatusCode: 404, "message":"No
 		// such Adapter Kind - All."
 		if ("all".equalsIgnoreCase(adapterKind)) {
@@ -2569,5 +2601,291 @@ public class RestClientVrops extends RestClient {
 		}
 
 		return list.stream().map(Object::toString).collect(Collectors.joining(delimiter));
+	}
+
+	private File normalizePolicyParentIds(final File policyZip) throws IOException {
+		if (policyZip == null || !policyZip.isFile()) {
+			return policyZip;
+		}
+
+		List<PolicyDTO.Policy> targetPolicies = getAllPolicies();
+		if (targetPolicies == null || targetPolicies.isEmpty()) {
+			return policyZip;
+		}
+
+		File normalizedZip = Files.createTempFile("vrops-policy-import-", ".zip").toFile();
+		boolean changed = false;
+		try (ZipInputStream input = new ZipInputStream(new FileInputStream(policyZip), StandardCharsets.UTF_8);
+				ZipOutputStream output = new ZipOutputStream(new FileOutputStream(normalizedZip), StandardCharsets.UTF_8)) {
+			ZipEntry entry;
+			while ((entry = input.getNextEntry()) != null) {
+				ZipEntry outputEntry = new ZipEntry(entry.getName());
+				outputEntry.setComment(entry.getComment());
+				outputEntry.setExtra(entry.getExtra());
+				output.putNextEntry(outputEntry);
+
+				ByteArrayOutputStream content = new ByteArrayOutputStream();
+				byte[] buffer = new byte[ZIP_BUFFER_SIZE];
+				int read;
+				while ((read = input.read(buffer)) != -1) {
+					content.write(buffer, 0, read);
+				}
+
+				byte[] entryContent = content.toByteArray();
+				if (entry.getName().toLowerCase().endsWith(".xml")) {
+					byte[] normalized = normalizePolicyXml(entryContent, targetPolicies);
+					changed |= !java.util.Arrays.equals(entryContent, normalized);
+					entryContent = normalized;
+				}
+				output.write(entryContent);
+				output.closeEntry();
+				input.closeEntry();
+			}
+		}
+
+		if (!changed) {
+			Files.deleteIfExists(normalizedZip.toPath());
+			return policyZip;
+		}
+		logger.info("Normalized parent policy IDs in policy archive '{}'", policyZip.getName());
+		return normalizedZip;
+	}
+
+	private byte[] normalizePolicyXml(final byte[] xmlContent, final List<PolicyDTO.Policy> targetPolicies) {
+		try {
+			DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+			factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+			factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+			factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+			factory.setXIncludeAware(false);
+			factory.setExpandEntityReferences(false);
+			Document document = factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(xmlContent));
+
+			Map<String, String> sourceNameToId = new HashMap<>();
+			collectPolicyNameIdPairs(document.getDocumentElement(), sourceNameToId);
+
+			Map<String, String> replacements = new HashMap<>();
+			collectParentIdReplacements(document.getDocumentElement(), sourceNameToId, targetPolicies, replacements);
+			if (replacements.isEmpty()) {
+				return xmlContent;
+			}
+
+			replacePolicyIds(document.getDocumentElement(), replacements);
+			Transformer transformer = TransformerFactory.newInstance().newTransformer();
+			transformer.setOutputProperty(OutputKeys.ENCODING, StandardCharsets.UTF_8.name());
+			ByteArrayOutputStream output = new ByteArrayOutputStream();
+			transformer.transform(new DOMSource(document), new StreamResult(output));
+			return output.toByteArray();
+		} catch (Exception e) {
+			logger.warn("Unable to normalize policy parent IDs in XML entry: {}", e.getMessage());
+			return xmlContent;
+		}
+	}
+
+	private void collectPolicyNameIdPairs(final Element element, final Map<String, String> sourceNameToId) {
+		NamedNodeMap attributes = element.getAttributes();
+		String attributeName = null;
+		String attributeId = null;
+		for (int i = 0; i < attributes.getLength(); i++) {
+			Node attribute = attributes.item(i);
+			String localName = attribute.getLocalName() != null ? attribute.getLocalName() : attribute.getNodeName();
+			String normalizedName = localName.toLowerCase().replace("-", "").replace("_", "");
+			if (normalizedName.equals("name") || normalizedName.endsWith("policyname")) {
+				attributeName = attribute.getNodeValue();
+			} else if (normalizedName.equals("id") || normalizedName.endsWith("policyid")) {
+				attributeId = attribute.getNodeValue();
+			}
+		}
+		if (!StringUtils.isEmpty(attributeName) && !StringUtils.isEmpty(attributeId)) {
+			sourceNameToId.put(attributeName, attributeId);
+		}
+
+		String childName = null;
+		String childId = null;
+		NodeList children = element.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node child = children.item(i);
+			if (child.getNodeType() != Node.ELEMENT_NODE) {
+				continue;
+			}
+			Element childElement = (Element) child;
+			String childLocalName = childElement.getLocalName() != null ? childElement.getLocalName()
+					: childElement.getTagName();
+			String normalizedName = childLocalName.toLowerCase().replace("-", "").replace("_", "");
+			if (normalizedName.equals("name") || normalizedName.endsWith("policyname")) {
+				childName = childElement.getTextContent().trim();
+			} else if (normalizedName.equals("id") || normalizedName.endsWith("policyid")) {
+				childId = childElement.getTextContent().trim();
+			}
+		}
+		if (!StringUtils.isEmpty(childName) && !StringUtils.isEmpty(childId)) {
+			sourceNameToId.put(childName, childId);
+		}
+
+		NodeList descendants = element.getChildNodes();
+		for (int i = 0; i < descendants.getLength(); i++) {
+			Node child = descendants.item(i);
+			if (child.getNodeType() == Node.ELEMENT_NODE) {
+				collectPolicyNameIdPairs((Element) child, sourceNameToId);
+			}
+		}
+	}
+
+	private void collectParentIdReplacements(final Element element, final Map<String, String> sourceNameToId,
+			final List<PolicyDTO.Policy> targetPolicies, final Map<String, String> replacements) {
+		NamedNodeMap attributes = element.getAttributes();
+		for (int i = 0; i < attributes.getLength(); i++) {
+			Node attribute = attributes.item(i);
+			String attributeName = attribute.getLocalName() != null ? attribute.getLocalName() : attribute.getNodeName();
+			if (isParentPolicyIdName(attributeName)) {
+				addPolicyIdReplacement(attribute.getNodeValue(), sourceNameToId, targetPolicies, replacements);
+			}
+		}
+
+		String elementName = element.getLocalName() != null ? element.getLocalName() : element.getTagName();
+		if (isParentPolicyIdName(elementName)) {
+			addPolicyIdReplacement(element.getTextContent().trim(), sourceNameToId, targetPolicies, replacements);
+		}
+
+		if (isParentPolicyName(elementName)) {
+			String name = getDirectPolicyValue(element, "name", "policyname");
+			String id = getDirectPolicyValue(element, "id", "policyid");
+			if (!StringUtils.isEmpty(name) && !StringUtils.isEmpty(id)) {
+				addPolicyIdReplacementByName(name, id, targetPolicies, replacements);
+			}
+		}
+
+		NodeList children = element.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node child = children.item(i);
+			if (child.getNodeType() == Node.ELEMENT_NODE) {
+				collectParentIdReplacements((Element) child, sourceNameToId, targetPolicies, replacements);
+			}
+		}
+	}
+
+	private void addPolicyIdReplacement(final String sourceId, final Map<String, String> sourceNameToId,
+			final List<PolicyDTO.Policy> targetPolicies, final Map<String, String> replacements) {
+		if (StringUtils.isEmpty(sourceId)) {
+			return;
+		}
+		for (Map.Entry<String, String> sourcePolicy : sourceNameToId.entrySet()) {
+			if (!sourceId.equals(sourcePolicy.getValue())) {
+				continue;
+			}
+			for (PolicyDTO.Policy targetPolicy : targetPolicies) {
+				if (sourcePolicy.getKey().equalsIgnoreCase(targetPolicy.getName())
+						&& !StringUtils.isEmpty(targetPolicy.getId())
+						&& !targetPolicy.getId().equals(sourceId)) {
+					replacements.put(sourceId, targetPolicy.getId());
+				}
+			}
+		}
+	}
+
+	private void addPolicyIdReplacementByName(final String policyName, final String sourceId,
+			final List<PolicyDTO.Policy> targetPolicies, final Map<String, String> replacements) {
+		for (PolicyDTO.Policy targetPolicy : targetPolicies) {
+			if (policyName.equalsIgnoreCase(targetPolicy.getName())
+					&& !StringUtils.isEmpty(targetPolicy.getId())
+					&& !targetPolicy.getId().equals(sourceId)) {
+				replacements.put(sourceId, targetPolicy.getId());
+			}
+		}
+	}
+
+	private String getDirectPolicyValue(final Element element, final String... names) {
+		NodeList children = element.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node child = children.item(i);
+			if (child.getNodeType() != Node.ELEMENT_NODE) {
+				continue;
+			}
+			Element childElement = (Element) child;
+			String localName = childElement.getLocalName() != null ? childElement.getLocalName()
+					: childElement.getTagName();
+			String normalizedName = localName.toLowerCase().replace("-", "").replace("_", "");
+			for (String name : names) {
+				if (normalizedName.equals(name) || normalizedName.endsWith(name)) {
+					return childElement.getTextContent().trim();
+				}
+			}
+		}
+		return null;
+	}
+
+	private void replacePolicyIds(final Element element, final Map<String, String> replacements) {
+		NamedNodeMap attributes = element.getAttributes();
+		for (int i = 0; i < attributes.getLength(); i++) {
+			Node attribute = attributes.item(i);
+			String attributeName = attribute.getLocalName() != null ? attribute.getLocalName() : attribute.getNodeName();
+			if (isParentPolicyIdName(attributeName)) {
+				String replacement = replacements.get(attribute.getNodeValue());
+				if (replacement != null) {
+					attribute.setNodeValue(replacement);
+				}
+			}
+		}
+
+		String elementName = element.getLocalName() != null ? element.getLocalName() : element.getTagName();
+		if (isParentPolicyIdName(elementName)) {
+			String replacement = replacements.get(element.getTextContent().trim());
+			if (replacement != null) {
+				element.setTextContent(replacement);
+			}
+		} else if (isParentPolicyName(elementName)) {
+			replaceParentPolicyElementId(element, replacements);
+		}
+
+		NodeList children = element.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node child = children.item(i);
+			if (child.getNodeType() == Node.ELEMENT_NODE) {
+				replacePolicyIds((Element) child, replacements);
+			}
+		}
+	}
+
+	private void replaceParentPolicyElementId(final Element parentPolicyElement,
+			final Map<String, String> replacements) {
+		String name = getDirectPolicyValue(parentPolicyElement, "name", "policyname");
+		String sourceId = getDirectPolicyValue(parentPolicyElement, "id", "policyid");
+		if (StringUtils.isEmpty(name) || StringUtils.isEmpty(sourceId)) {
+			return;
+		}
+
+		String replacement = replacements.get(sourceId);
+		if (replacement == null) {
+			return;
+		}
+
+		NodeList children = parentPolicyElement.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node child = children.item(i);
+			if (child.getNodeType() != Node.ELEMENT_NODE) {
+				continue;
+			}
+			Element childElement = (Element) child;
+			String childName = childElement.getLocalName() != null ? childElement.getLocalName()
+					: childElement.getTagName();
+			if (normalizeXmlName(childName).equals("id") || normalizeXmlName(childName).endsWith("policyid")) {
+				childElement.setTextContent(replacement);
+				return;
+			}
+		}
+	}
+	
+	private boolean isParentPolicyIdName(final String xmlName) {
+		String normalizedName = normalizeXmlName(xmlName);
+		return normalizedName.contains("parent") && normalizedName.contains("id");
+	}
+
+	private boolean isParentPolicyName(final String xmlName) {
+		String normalizedName = normalizeXmlName(xmlName);
+		return normalizedName.contains("parent") && normalizedName.contains("policy");
+	}
+
+	private String normalizeXmlName(final String xmlName) {
+		return xmlName.toLowerCase().replace("-", "").replace("_", "");
 	}
 }
