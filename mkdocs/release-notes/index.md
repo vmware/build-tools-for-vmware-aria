@@ -19,10 +19,29 @@
 
 ## Features
 
-[//]: # (### *Feature Name*)
-[//]: # (Describe the feature)
-[//]: # (Optional But higlhy recommended Specify *NONE* if missing)
-[//]: # (#### Relevant Documentation:)
+### *Configurable TypeScript runtime targets for Rhino*
+
+The TypeScript transpiler now supports selecting the target Orchestrator runtime through `--target` / `-t`, or through the Maven property `vrotsc.target`.
+
+This allows projects to preserve the legacy ES5/Rhino 1.7 output while opting into native ES2015+ behavior for VCF 9.1 and newer Rhino engines. ES5 remains the default for backward compatibility.
+
+Supported targets include `es5`, `rhino1.8`, `rhino1.9`, `es2015` through `es2023`, and `esnext`. Modern Rhino targets emit native syntax and APIs without replacing supported array, object, string, `Map`, `Set`, and spread operations with `VROES.Shims` transformations.
+
+For example:
+
+```shell
+vrotsc src --target rhino1.8
+```
+
+Or in Maven:
+
+```xml
+<vrotsc.target>rhino1.9</vrotsc.target>
+```
+
+#### Relevant Documentation
+
+- NONE
 
 [//]: # (Improvements -> Bugfixes/hotfixes or general improvements)
 
@@ -41,4 +60,4 @@
 
 ## Upgrade procedure
 
-[//]: # (Explain in details if something needs to be done)
+No upgrade action is required. Existing projects continue to use ES5/Rhino 1.7 compatibility unless they explicitly configure `--target` or `vrotsc.target`.

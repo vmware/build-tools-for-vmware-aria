@@ -63,7 +63,7 @@ export function createProgram(options: ProgramOptions): Program {
 			[FileType.Workflow]: getWorkflowTransformer,
 			[FileType.Saga]: getSagaTransformer,
 		};
-		const compilerOptions = createCompilerOptions(rootDir, options.project);
+		const compilerOptions = createCompilerOptions(rootDir, options.project, options.target);
 		let scriptProgram: ts.Program;
 		const context: FileTransformationContext = {
 			rootDir: options.rootDir,
@@ -75,6 +75,7 @@ export function createProgram(options: ProgramOptions): Program {
 			sourceFiles: [],
 			configIdsMap: {},
             vroIgnoreFile: options.vroIgnoreFile,
+			target: options.target,
 			getFile: path => fileByPath[path],
 			readFile: fileName => system.readFile(fileName).toString(),
 			writeFile: (fileName: string, data: string | Buffer) => {

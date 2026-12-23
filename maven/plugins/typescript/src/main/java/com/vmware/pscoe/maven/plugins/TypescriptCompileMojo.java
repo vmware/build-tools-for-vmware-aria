@@ -43,6 +43,9 @@ public class TypescriptCompileMojo extends AbstractVroMojo {
 	@Parameter(required = false, property = "vrotsc.emitHeader", defaultValue = "false")
 	private boolean emitHeader;
 
+	@Parameter(required = false, property = "vrotsc.target", defaultValue = "es5")
+	private String target;
+
 	@Parameter(required = false, property = "files", defaultValue = "")
 	private List<String> filesChanged;
 
@@ -125,6 +128,10 @@ public class TypescriptCompileMojo extends AbstractVroMojo {
 		String vrotscCmd = SystemUtils.IS_OS_WINDOWS ? "vrotsc.cmd" : "vrotsc";
 		cmd.add(Paths.get(projectRoot, "node_modules", "@vmware-pscoe", "vrotsc", "bin", vrotscCmd).toString());
 		cmd.add("src");
+		if (target != null && !target.trim().isEmpty()) {
+			cmd.add("--target");
+			cmd.add(target.trim());
+		}
 		if (emitHeader) {
 			cmd.add("--emitHeader");
 		}
